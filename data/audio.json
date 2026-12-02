@@ -1,0 +1,24 @@
+{
+  "bgm": {
+    "menu": "",
+    "battle": "",
+    "victory": "",
+    "gameover": ""
+  },
+  "sfx": {
+    "ui_move": "",
+    "ui_select": "",
+    "player_move": "",
+    "telegraph": "",
+    "boss_attack": "",
+    "dodge_success": "",
+    "perfect_dodge": "",
+    "player_hit": "",
+    "combo_key_ok": "",
+    "combo_key_wrong": "",
+    "combo_complete": "",
+    "boss_hit": "",
+    "boss_defeated": "",
+    "player_defeated": ""
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "window": {
+    "title": "Shadow Dodge - Turn-Based Boss Battle",
+    "width": 1024,
+    "height": 680,
+    "fps": 60
+  },
+  "player": {
+    "name": "Pahlawan",
+    "max_hp": 5,
+    "size": [56, 56],
+    "color": [70, 195, 255],
+    "dodge_color": [120, 240, 180],
+    "hit_color": [255, 85, 85],
+    "image": "",
+    "move_speed": 18.0,
+    "tap_hold_duration": 0.28,
+    "dodge_offset_x": 270,
+    "dodge_offset_y": 195,
+    "idle_offset_y": 105
+  },
+  "combat": {
+    "dodge_rule": "avoid",
+    "center_is_danger": true,
+    "combo_wrong_penalty_seconds": 0.45,
+    "combo_reset_on_wrong": false,
+    "turn_banner_duration": 1.15,
+    "attack_result_duration": 1.0,
+    "combo_keys": ["UP", "DOWN", "LEFT", "RIGHT", "SPACE"]
+  },
+  "audio": {
+    "bgm_volume": 0.5,
+    "sfx_volume": 0.7,
+    "muted": false
+  },
+  "theme": {
+    "bg_color": [18, 22, 34],
+    "panel_color": [28, 34, 52],
+    "panel_border": [68, 82, 120],
+    "arena_color": [24, 30, 46],
+    "arena_line": [45, 56, 84],
+    "text_primary": [240, 244, 255],
+    "text_secondary": [155, 168, 200],
+    "accent": [95, 185, 255],
+    "danger": [245, 78, 92],
+    "warning": [255, 190, 65],
+    "success": [80, 220, 140],
+    "combo_active": [255, 215, 80]
+  }
+}

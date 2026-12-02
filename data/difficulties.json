@@ -1,0 +1,32 @@
+{
+  "easy": {
+    "label": "Easy",
+    "description": "Serangan lebih lambat, 3 serangan & 3 kombinasi tombol.",
+    "enemy_attack_count": 3,
+    "player_combo_length": 3,
+    "attack_speed_multiplier": 0.8,
+    "combo_time_per_key": 1.35,
+    "player_hp_bonus": 2,
+    "color": [80, 220, 140]
+  },
+  "medium": {
+    "label": "Medium",
+    "description": "Kecepatan seimbang, 5 serangan & 5 kombinasi tombol.",
+    "enemy_attack_count": 5,
+    "player_combo_length": 5,
+    "attack_speed_multiplier": 1.0,
+    "combo_time_per_key": 1.0,
+    "player_hp_bonus": 0,
+    "color": [255, 195, 70]
+  },
+  "hard": {
+    "label": "Hard",
+    "description": "Serangan cepat, 8 serangan & 8 kombinasi tombol.",
+    "enemy_attack_count": 8,
+    "player_combo_length": 8,
+    "attack_speed_multiplier": 1.35,
+    "combo_time_per_key": 0.72,
+    "player_hp_bonus": -1,
+    "color": [245, 85, 95]
+  }
+}
