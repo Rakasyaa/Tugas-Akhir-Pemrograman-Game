@@ -63,8 +63,8 @@
       "bgm": ""
     },
     {
-      "id": "shadow_lord",
-      "name": "Penguasa Bayangan",
+      "id": "shadow_king",
+      "name": "Raja Bayangan",
       "description": "Bos terakhir dengan kecepatan serangan tinggi dan 5 turn darah.",
       "hp_turns": 5,
       "attack_speed": 1.45,

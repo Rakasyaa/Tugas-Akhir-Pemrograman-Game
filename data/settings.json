@@ -3,7 +3,8 @@
     "title": "Shadow Dodge - Turn-Based Boss Battle",
     "width": 1024,
     "height": 680,
-    "fps": 60
+    "fps": 60,
+    "fullscreen": false
   },
   "player": {
     "name": "Pahlawan",
@@ -27,7 +28,7 @@
       85,
       85
     ],
-    "image": "assets/images/hero.png",
+    "image": "assets/images/faza.png",
     "move_speed": 18.0,
     "dodge_offset_x": 270,
     "dodge_offset_y": 195,

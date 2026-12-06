@@ -236,7 +236,7 @@ class GameRenderer:
         return interactive_rects
 
     # ------------------------------------------------------------------
-    # MENU PENGATURAN (Status Audio, Volume BGM, Volume SFX, Reload JSON, Kembali)
+    # MENU PENGATURAN (Status Audio, Volume BGM, Volume SFX, Layar Penuh, Reload JSON, Kembali)
     # ------------------------------------------------------------------
     def draw_settings_menu(
         self,
@@ -245,13 +245,14 @@ class GameRenderer:
         muted: bool,
         bgm_volume: float,
         sfx_volume: float,
+        fullscreen: bool,
         mouse_pos: tuple[int, int],
         toast_message: str,
     ) -> dict[str, pygame.Rect]:
         w, h = surface.get_size()
         self._draw_background_grid(surface)
 
-        card = pygame.Rect(0, 0, 640, 512)
+        card = pygame.Rect(0, 0, 640, 560)
         card.center = (w // 2, h // 2)
         draw_panel(
             surface,
@@ -263,7 +264,7 @@ class GameRenderer:
         )
 
         hdr = self.fonts.heading.render("PENGATURAN", True, self._c("text_primary", (240, 244, 255)))
-        surface.blit(hdr, hdr.get_rect(center=(card.centerx, card.top + 44)))
+        surface.blit(hdr, hdr.get_rect(center=(card.centerx, card.top + 42)))
 
         accent_blue = self._c("accent", (95, 185, 255))
         accent_green = self._c("success", (80, 220, 140))
@@ -293,6 +294,13 @@ class GameRenderer:
                 "accent": (110, 125, 155) if muted else accent_green,
             },
             {
+                "id": "fullscreen",
+                "label": "LAYAR PENUH",
+                "kind": "toggle",
+                "value": "AKTIF" if fullscreen else "MATI",
+                "accent": accent_green if fullscreen else accent_blue,
+            },
+            {
                 "id": "reload",
                 "label": "RELOAD JSON",
                 "kind": "action",
@@ -309,9 +317,9 @@ class GameRenderer:
 
         interactive_rects: dict[str, pygame.Rect] = {}
         row_w = card.width - 68
-        row_h = 62
-        row_gap = 14
-        start_y = card.top + 84
+        row_h = 56
+        row_gap = 12
+        start_y = card.top + 78
 
         for idx, item in enumerate(items):
             row_rect = pygame.Rect(card.left + 34, start_y + idx * (row_h + row_gap), row_w, row_h)

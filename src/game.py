@@ -22,7 +22,7 @@ class ShadowDodgeGame:
     # Ordered Main Menu items (Up/Down selects row, Left/Right changes value)
     MAIN_MENU_ITEMS = ("start", "boss", "difficulty", "settings", "quit")
     # Ordered Settings Menu items
-    SETTINGS_MENU_ITEMS = ("audio", "bgm_volume", "sfx_volume", "reload", "back")
+    SETTINGS_MENU_ITEMS = ("audio", "bgm_volume", "sfx_volume", "fullscreen", "reload", "back")
     VOLUME_STEP = 0.1
 
     def __init__(self) -> None:
@@ -32,8 +32,9 @@ class ShadowDodgeGame:
         self.width = int(win_cfg.get("width", 1024))
         self.height = int(win_cfg.get("height", 680))
         self.fps = int(win_cfg.get("fps", 60))
+        self.fullscreen = bool(win_cfg.get("fullscreen", False))
 
-        self.screen = pygame.display.set_mode((self.width, self.height))
+        self.screen = self._apply_display_mode()
         pygame.display.set_caption(str(win_cfg.get("title", "Shadow Dodge")))
         self.clock = pygame.time.Clock()
 
@@ -115,6 +116,27 @@ class ShadowDodgeGame:
             Button(pygame.Rect(sx + (bw + gap) * 2, y, bw, bh), "KELUAR", "quit", danger=True),
         ]
 
+    def _apply_display_mode(self) -> pygame.Surface:
+        flags = (pygame.FULLSCREEN | pygame.SCALED) if self.fullscreen else 0
+        try:
+            self.screen = pygame.display.set_mode((self.width, self.height), flags)
+        except pygame.error:
+            fallback_flags = pygame.FULLSCREEN if self.fullscreen else 0
+            self.screen = pygame.display.set_mode((self.width, self.height), fallback_flags)
+        return self.screen
+
+    def toggle_fullscreen(self) -> bool:
+        self.fullscreen = not self.fullscreen
+        self._apply_display_mode()
+        self.config.settings.setdefault("window", {})["fullscreen"] = self.fullscreen
+        try:
+            self.config.save_settings()
+        except OSError:
+            pass
+        self._show_toast("Layar penuh aktif (F11)." if self.fullscreen else "Mode jendela aktif (F11).")
+        self.audio.play_sfx("ui_select")
+        return self.fullscreen
+
     def _show_toast(self, message: str, duration: float = 2.4) -> None:
         self.toast_message = message
         self.toast_timer = duration
@@ -134,6 +156,10 @@ class ShadowDodgeGame:
             self.config.reload()
             self.sprite_loader.clear()
             self.audio.reload_audio()
+            desired_fs = bool(self.config.settings.get("window", {}).get("fullscreen", False))
+            if desired_fs != self.fullscreen:
+                self.fullscreen = desired_fs
+                self._apply_display_mode()
             self.selected_boss_index %= len(self.config.bosses)
             if self.selected_difficulty not in self.config.difficulties:
                 self.selected_difficulty = self.config.difficulty_keys[0]
@@ -297,6 +323,8 @@ class ShadowDodgeGame:
                     self._change_bgm_volume(-self.VOLUME_STEP)
                 elif current_item == "sfx_volume":
                     self._change_sfx_volume(-self.VOLUME_STEP)
+                elif current_item == "fullscreen":
+                    self.toggle_fullscreen()
             elif event.key == pygame.K_RIGHT:
                 if current_item == "audio":
                     muted = self.audio.toggle_mute()
@@ -307,6 +335,8 @@ class ShadowDodgeGame:
                     self._change_bgm_volume(self.VOLUME_STEP)
                 elif current_item == "sfx_volume":
                     self._change_sfx_volume(self.VOLUME_STEP)
+                elif current_item == "fullscreen":
+                    self.toggle_fullscreen()
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 if current_item == "audio":
                     muted = self.audio.toggle_mute()
@@ -317,6 +347,8 @@ class ShadowDodgeGame:
                     self._change_bgm_volume(self.VOLUME_STEP)
                 elif current_item == "sfx_volume":
                     self._change_sfx_volume(self.VOLUME_STEP)
+                elif current_item == "fullscreen":
+                    self.toggle_fullscreen()
                 elif current_item == "reload":
                     self.reload_configs()
                 elif current_item == "back":
@@ -376,6 +408,12 @@ class ShadowDodgeGame:
                 self.audio.play_sfx("ui_move")
                 return
 
+            if self.settings_interactive_rects.get("prev:fullscreen", empty).collidepoint(pos) or \
+               self.settings_interactive_rects.get("next:fullscreen", empty).collidepoint(pos):
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("fullscreen")
+                self.toggle_fullscreen()
+                return
+
             for idx, item_id in enumerate(self.SETTINGS_MENU_ITEMS):
                 r = self.settings_interactive_rects.get(f"row:{idx}")
                 if r and r.collidepoint(pos):
@@ -385,6 +423,8 @@ class ShadowDodgeGame:
                         self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
                         if not muted:
                             self.audio.play_sfx("ui_select")
+                    elif item_id == "fullscreen":
+                        self.toggle_fullscreen()
                     elif item_id == "reload":
                         self.reload_configs()
                     elif item_id == "back":
@@ -482,6 +522,7 @@ class ShadowDodgeGame:
                 muted=self.audio.muted,
                 bgm_volume=self.audio.bgm_volume,
                 sfx_volume=self.audio.sfx_volume,
+                fullscreen=self.fullscreen,
                 mouse_pos=mouse_pos,
                 toast_message=self.toast_message,
             )
@@ -522,6 +563,12 @@ class ShadowDodgeGame:
                 if event.type == pygame.QUIT:
                     self.running = False
                     break
+                if event.type == pygame.KEYDOWN and (
+                    event.key == pygame.K_F11
+                    or (event.key == pygame.K_RETURN and (event.mod & pygame.KMOD_ALT))
+                ):
+                    self.toggle_fullscreen()
+                    continue
                 if self.state == self.STATE_MENU:
                     self._handle_menu_event(event)
                 elif self.state == self.STATE_SETTINGS:
