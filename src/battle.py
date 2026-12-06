@@ -98,7 +98,8 @@ class BattleEngine:
 
         self.combo_time_per_key = max(0.35, float(self.difficulty.get("combo_time_per_key", 1.0)))
         self.combo_wrong_penalty = float(self.combat_cfg.get("combo_wrong_penalty_seconds", 0.45))
-        self.combo_reset_on_wrong = bool(self.combat_cfg.get("combo_reset_on_wrong", False))
+        self.combo_reset_on_wrong = bool(self.combat_cfg.get("combo_reset_on_wrong", True))
+        self.combo_wrong_self_damage = max(0, int(self.difficulty.get("combo_wrong_self_damage", 0)))
         self.dodge_rule = str(self.combat_cfg.get("dodge_rule", "avoid"))
         self.center_is_danger = bool(self.combat_cfg.get("center_is_danger", True))
         self.combo_keys_pool: list[str] = list(
@@ -133,9 +134,6 @@ class BattleEngine:
         self.floating_texts: list[FloatingText] = []
         self.shake_timer = 0.0
         self.shake_intensity = 0.0
-
-        # Track most recently pressed held arrow for clean responsiveness
-        self._held_arrow_order: list[str] = []
 
         # Stats
         self.stats = BattleStats(
@@ -208,7 +206,7 @@ class BattleEngine:
             is_safe = player_slot == OPPOSITE_DIRECTION.get(attack_dir or "")
             is_perfect = is_safe
         else:
-            hit_center = self.center_is_danger and player_slot == "IDLE"
+            hit_center = self.center_is_danger and player_slot == "CENTER"
             hit_lane = player_slot == attack_dir
             is_safe = not (hit_center or hit_lane)
             is_perfect = is_safe and (player_slot == OPPOSITE_DIRECTION.get(attack_dir or ""))
@@ -365,22 +363,13 @@ class BattleEngine:
         if event.type == pygame.KEYDOWN:
             mapped = KEY_TO_INPUT.get(event.key)
             if mapped in DIRECTIONS:
-                if mapped in self._held_arrow_order:
-                    self._held_arrow_order.remove(mapped)
-                self._held_arrow_order.append(mapped)
-
                 if self._can_dodge_move():
-                    if self.player.set_slot(mapped, reset_hold=True):
+                    if self.player.set_slot(mapped):
                         self.audio.play_sfx("player_move")
                 elif self.phase == self.PHASE_PLAYER_COMBO:
                     self._handle_combo_input(mapped)
             elif mapped == "SPACE" and self.phase == self.PHASE_PLAYER_COMBO:
                 self._handle_combo_input("SPACE")
-
-        elif event.type == pygame.KEYUP:
-            mapped = KEY_TO_INPUT.get(event.key)
-            if mapped in self._held_arrow_order:
-                self._held_arrow_order.remove(mapped)
 
     def _handle_combo_input(self, pressed_key: str) -> None:
         if self.combo_index >= len(self.combo_sequence):
@@ -404,19 +393,40 @@ class BattleEngine:
                 self._complete_player_combo(success=True)
         else:
             self.stats.combo_keys_wrong += 1
-            self.combo_wrong_flash = 0.25
+            self.combo_wrong_flash = 0.28
             self.combo_timer = max(0.0, self.combo_timer - self.combo_wrong_penalty)
-            self.audio.play_sfx("combo_key_wrong")
-            self._add_shake(0.12, 6.0)
-            self._add_floating_text(
-                f"SALAH! ({DIRECTION_LABELS.get(expected, expected)})",
-                self.player.x,
-                self.player.y - 46,
-                tuple(self.theme.get("danger", [245, 78, 92])),
-                life=0.65,
-            )
             if self.combo_reset_on_wrong:
                 self.combo_index = 0
+
+            danger_col = tuple(self.theme.get("danger", [245, 78, 92]))
+            if self.combo_wrong_self_damage > 0:
+                self.player.take_damage(self.combo_wrong_self_damage)
+                self.stats.hits_taken += self.combo_wrong_self_damage
+                self.audio.play_sfx("player_hit")
+                self._add_shake(0.24, 11.0)
+                spawn_particles(self.particles, self.player.x, self.player.y, danger_col, count=18)
+                self._add_floating_text(
+                    f"SALAH! KENA SERANG SENDIRI -{self.combo_wrong_self_damage} HP",
+                    self.player.x,
+                    self.player.y - 46,
+                    danger_col,
+                    life=0.85,
+                )
+                if self.player.hp <= 0:
+                    self._finish_battle(victory=False)
+                    return
+            else:
+                self.audio.play_sfx("combo_key_wrong")
+                self._add_shake(0.14, 6.0)
+                msg = "SALAH! ULANG KOMBO!" if self.combo_reset_on_wrong else f"SALAH! ({DIRECTION_LABELS.get(expected, expected)})"
+                self._add_floating_text(
+                    msg,
+                    self.player.x,
+                    self.player.y - 46,
+                    danger_col,
+                    life=0.7,
+                )
+
             if self.combo_timer <= 0:
                 self._complete_player_combo(success=False)
 
@@ -436,8 +446,7 @@ class BattleEngine:
         if self.combo_wrong_flash > 0:
             self.combo_wrong_flash = max(0.0, self.combo_wrong_flash - dt)
 
-        held_dir = self._held_arrow_order[-1] if self._held_arrow_order else None
-        self.player.update(dt, held_dir, allow_dodge_move=self._can_dodge_move())
+        self.player.update(dt)
         self.boss.update(dt)
 
         # Phase state machine
@@ -505,8 +514,8 @@ class BattleEngine:
             return set()
         if self.dodge_rule == "opposite":
             safe = OPPOSITE_DIRECTION[self.current_attack_dir]
-            return {slot for slot in ("IDLE", "UP", "DOWN", "LEFT", "RIGHT") if slot != safe}
+            return {slot for slot in ("CENTER", "UP", "DOWN", "LEFT", "RIGHT") if slot != safe}
         zones = {self.current_attack_dir}
         if self.center_is_danger:
-            zones.add("IDLE")
+            zones.add("CENTER")
         return zones

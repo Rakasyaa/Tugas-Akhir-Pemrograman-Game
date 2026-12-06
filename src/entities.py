@@ -19,7 +19,7 @@ OPPOSITE_DIRECTION = {
 }
 
 DIRECTION_LABELS = {
-    "IDLE": "TENGAH",
+    "CENTER": "TENGAH",
     "UP": "ATAS",
     "DOWN": "BAWAH",
     "LEFT": "KIRI",
@@ -79,7 +79,7 @@ class FloatingText:
 
 @dataclass
 class PlayerEntity:
-    """Player character that moves between Center (Idle) and Up/Down/Left/Right."""
+    """Player character starting at center and staying at the last chosen direction."""
 
     name: str
     max_hp: int
@@ -90,13 +90,11 @@ class PlayerEntity:
     hit_color: tuple[int, int, int]
     image_path: str
     move_speed: float
-    tap_hold_duration: float
     positions: dict[str, tuple[float, float]]
 
-    current_slot: str = "IDLE"
+    current_slot: str = "CENTER"
     x: float = 0.0
     y: float = 0.0
-    tap_hold_timer: float = 0.0
     hit_flash: float = 0.0
     dodge_flash: float = 0.0
     attack_lunge: float = 0.0
@@ -104,15 +102,15 @@ class PlayerEntity:
     sprite: pygame.Surface | None = None
 
     def __post_init__(self) -> None:
-        idle = self.positions["IDLE"]
-        self.x, self.y = idle
-        self.lunge_target = idle
+        start_pos = self.positions["CENTER"]
+        self.x, self.y = start_pos
+        self.lunge_target = start_pos
 
-    def set_slot(self, slot: str, reset_hold: bool = True) -> bool:
+    def set_slot(self, slot: str) -> bool:
+        if slot not in self.positions:
+            return False
         changed = slot != self.current_slot
         self.current_slot = slot
-        if reset_hold and slot != "IDLE":
-            self.tap_hold_timer = self.tap_hold_duration
         return changed
 
     def trigger_attack_lunge(self, boss_pos: tuple[float, float]) -> None:
@@ -126,20 +124,7 @@ class PlayerEntity:
     def trigger_dodge_flash(self) -> None:
         self.dodge_flash = 0.30
 
-    def update(self, dt: float, held_direction: str | None, allow_dodge_move: bool) -> None:
-        if allow_dodge_move:
-            if held_direction in DIRECTIONS:
-                self.current_slot = held_direction
-                self.tap_hold_timer = self.tap_hold_duration
-            else:
-                if self.tap_hold_timer > 0:
-                    self.tap_hold_timer = max(0.0, self.tap_hold_timer - dt)
-                if self.tap_hold_timer <= 0:
-                    self.current_slot = "IDLE"
-        else:
-            self.current_slot = "IDLE"
-            self.tap_hold_timer = 0.0
-
+    def update(self, dt: float) -> None:
         tx, ty = self.positions[self.current_slot]
         if self.attack_lunge > 0:
             self.attack_lunge = max(0.0, self.attack_lunge - dt)
@@ -272,10 +257,10 @@ def build_player_from_config(
     cx, cy = arena_center
     dx = float(p_cfg.get("dodge_offset_x", 270))
     dy = float(p_cfg.get("dodge_offset_y", 195))
-    idle_y = float(p_cfg.get("idle_offset_y", 105))
+    start_y = float(p_cfg.get("start_offset_y", p_cfg.get("idle_offset_y", 105)))
 
     positions = {
-        "IDLE": (cx, cy + idle_y),
+        "CENTER": (cx, cy + start_y),
         "UP": (cx, cy - dy),
         "DOWN": (cx, cy + dy),
         "LEFT": (cx - dx, cy),
@@ -297,7 +282,6 @@ def build_player_from_config(
         hit_color=tuple(p_cfg.get("hit_color", [255, 85, 85])),
         image_path=str(p_cfg.get("image", "")),
         move_speed=float(p_cfg.get("move_speed", 18.0)),
-        tap_hold_duration=float(p_cfg.get("tap_hold_duration", 0.28)),
         positions=positions,
     )
     player.sprite = sprite_loader.load_image(player.image_path, size)

@@ -1,4 +1,4 @@
-"""Main game application coordinating Menu Utama, Permainan, Menang, and Akhir."""
+"""Main game application coordinating Menu Utama, Pengaturan, Permainan, Menang, and Akhir."""
 
 from __future__ import annotations
 
@@ -14,9 +14,15 @@ from src.ui import Button, FontBank
 
 class ShadowDodgeGame:
     STATE_MENU = "MENU"
+    STATE_SETTINGS = "SETTINGS"
     STATE_PLAYING = "PLAYING"
     STATE_VICTORY = "VICTORY"
     STATE_GAMEOVER = "GAMEOVER"
+
+    # Ordered Main Menu items (Up/Down selects row, Left/Right changes value)
+    MAIN_MENU_ITEMS = ("start", "boss", "difficulty", "settings", "quit")
+    # Ordered Settings Menu items
+    SETTINGS_MENU_ITEMS = ("audio", "reload", "back")
 
     def __init__(self) -> None:
         pygame.init()
@@ -44,12 +50,15 @@ class ShadowDodgeGame:
         self.selected_difficulty = (
             "medium" if "medium" in self.config.difficulties else self.config.difficulty_keys[0]
         )
-        self.menu_selected_btn = 0
+        self.menu_selected_index = 0
+        self.settings_selected_index = 0
         self.pause_selected_btn = 0
         self.end_selected_btn = 0
-        self.menu_interactive_rects: dict[str, pygame.Rect] = {}
 
-        # Toast feedback (e.g. JSON reloaded)
+        self.menu_interactive_rects: dict[str, pygame.Rect] = {}
+        self.settings_interactive_rects: dict[str, pygame.Rect] = {}
+
+        # Toast feedback (shown inside Settings when reloading JSON / toggling audio)
         self.toast_message = ""
         self.toast_timer = 0.0
 
@@ -57,34 +66,12 @@ class ShadowDodgeGame:
         self.battle: BattleEngine | None = None
         self.last_stats = BattleStats()
 
-        # Prebuilt button layouts
-        self.menu_buttons = self._build_menu_buttons()
+        # Prebuilt button layouts for Pause / Victory / Game Over
         self.pause_buttons = self._build_pause_buttons()
         self.victory_buttons: list[Button] = []
         self.gameover_buttons = self._build_gameover_buttons()
 
         self.audio.play_bgm("menu")
-
-    def _build_menu_buttons(self) -> list[Button]:
-        bw, bh, gap = 240, 50, 18
-        total_w = bw * 3 + gap * 2
-        start_x = (self.width - total_w) // 2
-        y = 456
-        return [
-            Button(pygame.Rect(start_x, y, bw, bh), "MULAI PERMAINAN", "start", accent=(80, 220, 140)),
-            Button(
-                pygame.Rect(start_x + bw + gap, y, bw, bh),
-                "RELOAD JSON (F5)",
-                "reload",
-                accent=(95, 185, 255),
-            ),
-            Button(
-                pygame.Rect(start_x + (bw + gap) * 2, y, bw, bh),
-                "KELUAR",
-                "quit",
-                danger=True,
-            ),
-        ]
 
     def _build_pause_buttons(self) -> list[Button]:
         bw, bh = 260, 46
@@ -131,6 +118,16 @@ class ShadowDodgeGame:
         self.toast_message = message
         self.toast_timer = duration
 
+    def _cycle_boss(self, delta: int) -> None:
+        self.selected_boss_index = (self.selected_boss_index + delta) % len(self.config.bosses)
+        self.audio.play_sfx("ui_move")
+
+    def _cycle_difficulty(self, delta: int) -> None:
+        keys = self.config.difficulty_keys
+        cur = keys.index(self.selected_difficulty) if self.selected_difficulty in keys else 0
+        self.selected_difficulty = keys[(cur + delta) % len(keys)]
+        self.audio.play_sfx("ui_move")
+
     def reload_configs(self) -> None:
         try:
             self.config.reload()
@@ -161,13 +158,21 @@ class ShadowDodgeGame:
         self.battle = None
         self.paused = False
         self.state = self.STATE_MENU
-        self.menu_selected_btn = 0
+        self.menu_selected_index = 0
         self.audio.play_bgm("menu")
+
+    def open_settings(self) -> None:
+        self.settings_selected_index = 0
+        self.toast_message = ""
+        self.toast_timer = 0.0
+        self.state = self.STATE_SETTINGS
 
     def _execute_action(self, action: str) -> None:
         self.audio.play_sfx("ui_select")
         if action == "start":
             self.start_battle()
+        elif action == "settings":
+            self.open_settings()
         elif action == "reload":
             self.reload_configs()
         elif action == "resume":
@@ -183,53 +188,140 @@ class ShadowDodgeGame:
             self.running = False
 
     def _handle_menu_event(self, event: pygame.event.Event) -> None:
+        current_item = self.MAIN_MENU_ITEMS[self.menu_selected_index]
+
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.running = False
-            elif event.key == pygame.K_F5:
-                self.reload_configs()
-            elif event.key == pygame.K_m:
-                muted = self.audio.toggle_mute()
-                self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
-            elif event.key == pygame.K_a:
-                self.selected_boss_index = (self.selected_boss_index - 1) % len(self.config.bosses)
+            elif event.key == pygame.K_UP:
+                self.menu_selected_index = (self.menu_selected_index - 1) % len(self.MAIN_MENU_ITEMS)
                 self.audio.play_sfx("ui_move")
-            elif event.key == pygame.K_d:
-                self.selected_boss_index = (self.selected_boss_index + 1) % len(self.config.bosses)
+            elif event.key == pygame.K_DOWN:
+                self.menu_selected_index = (self.menu_selected_index + 1) % len(self.MAIN_MENU_ITEMS)
                 self.audio.play_sfx("ui_move")
-            elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                idx = event.key - pygame.K_1
-                if idx < len(self.config.difficulty_keys):
-                    self.selected_difficulty = self.config.difficulty_keys[idx]
-                    self.audio.play_sfx("ui_move")
             elif event.key == pygame.K_LEFT:
-                self.menu_selected_btn = (self.menu_selected_btn - 1) % len(self.menu_buttons)
-                self.audio.play_sfx("ui_move")
+                if current_item == "boss":
+                    self._cycle_boss(-1)
+                elif current_item == "difficulty":
+                    self._cycle_difficulty(-1)
             elif event.key == pygame.K_RIGHT:
-                self.menu_selected_btn = (self.menu_selected_btn + 1) % len(self.menu_buttons)
-                self.audio.play_sfx("ui_move")
+                if current_item == "boss":
+                    self._cycle_boss(1)
+                elif current_item == "difficulty":
+                    self._cycle_difficulty(1)
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                self._execute_action(self.menu_buttons[self.menu_selected_btn].action)
+                if current_item == "start":
+                    self._execute_action("start")
+                elif current_item == "boss":
+                    self._cycle_boss(1)
+                elif current_item == "difficulty":
+                    self._cycle_difficulty(1)
+                elif current_item == "settings":
+                    self._execute_action("settings")
+                elif current_item == "quit":
+                    self._execute_action("quit")
+
+        elif event.type == pygame.MOUSEMOTION:
+            for idx in range(len(self.MAIN_MENU_ITEMS)):
+                r = self.menu_interactive_rects.get(f"row:{idx}")
+                if r and r.collidepoint(event.pos):
+                    self.menu_selected_index = idx
+                    break
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             pos = event.pos
-            if self.menu_interactive_rects.get("boss_prev", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
-                self.selected_boss_index = (self.selected_boss_index - 1) % len(self.config.bosses)
-                self.audio.play_sfx("ui_move")
+            if self.menu_interactive_rects.get("prev:boss", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
+                self.menu_selected_index = self.MAIN_MENU_ITEMS.index("boss")
+                self._cycle_boss(-1)
                 return
-            if self.menu_interactive_rects.get("boss_next", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
-                self.selected_boss_index = (self.selected_boss_index + 1) % len(self.config.bosses)
-                self.audio.play_sfx("ui_move")
+            if self.menu_interactive_rects.get("next:boss", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
+                self.menu_selected_index = self.MAIN_MENU_ITEMS.index("boss")
+                self._cycle_boss(1)
                 return
-            for key, rect in self.menu_interactive_rects.items():
-                if key.startswith("diff:") and rect.collidepoint(pos):
-                    self.selected_difficulty = key.split(":", 1)[1]
-                    self.audio.play_sfx("ui_move")
+            if self.menu_interactive_rects.get("prev:difficulty", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
+                self.menu_selected_index = self.MAIN_MENU_ITEMS.index("difficulty")
+                self._cycle_difficulty(-1)
+                return
+            if self.menu_interactive_rects.get("next:difficulty", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
+                self.menu_selected_index = self.MAIN_MENU_ITEMS.index("difficulty")
+                self._cycle_difficulty(1)
+                return
+
+            for idx, item_id in enumerate(self.MAIN_MENU_ITEMS):
+                r = self.menu_interactive_rects.get(f"row:{idx}")
+                if r and r.collidepoint(pos):
+                    self.menu_selected_index = idx
+                    if item_id == "boss":
+                        self._cycle_boss(1)
+                    elif item_id == "difficulty":
+                        self._cycle_difficulty(1)
+                    else:
+                        self._execute_action(item_id)
                     return
-            for idx, btn in enumerate(self.menu_buttons):
-                if btn.is_hovered(pos):
-                    self.menu_selected_btn = idx
-                    self._execute_action(btn.action)
+
+    def _handle_settings_event(self, event: pygame.event.Event) -> None:
+        current_item = self.SETTINGS_MENU_ITEMS[self.settings_selected_index]
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.audio.play_sfx("ui_select")
+                self.state = self.STATE_MENU
+            elif event.key == pygame.K_UP:
+                self.settings_selected_index = (self.settings_selected_index - 1) % len(self.SETTINGS_MENU_ITEMS)
+                self.audio.play_sfx("ui_move")
+            elif event.key == pygame.K_DOWN:
+                self.settings_selected_index = (self.settings_selected_index + 1) % len(self.SETTINGS_MENU_ITEMS)
+                self.audio.play_sfx("ui_move")
+            elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                if current_item == "audio":
+                    muted = self.audio.toggle_mute()
+                    self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
+                    if not muted:
+                        self.audio.play_sfx("ui_move")
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                if current_item == "audio":
+                    muted = self.audio.toggle_mute()
+                    self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
+                    if not muted:
+                        self.audio.play_sfx("ui_select")
+                elif current_item == "reload":
+                    self.reload_configs()
+                elif current_item == "back":
+                    self.audio.play_sfx("ui_select")
+                    self.state = self.STATE_MENU
+
+        elif event.type == pygame.MOUSEMOTION:
+            for idx in range(len(self.SETTINGS_MENU_ITEMS)):
+                r = self.settings_interactive_rects.get(f"row:{idx}")
+                if r and r.collidepoint(event.pos):
+                    self.settings_selected_index = idx
+                    break
+
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            pos = event.pos
+            if self.settings_interactive_rects.get("prev:audio", pygame.Rect(0, 0, 0, 0)).collidepoint(pos) or \
+               self.settings_interactive_rects.get("next:audio", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
+                self.settings_selected_index = 0
+                muted = self.audio.toggle_mute()
+                self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
+                if not muted:
+                    self.audio.play_sfx("ui_move")
+                return
+
+            for idx, item_id in enumerate(self.SETTINGS_MENU_ITEMS):
+                r = self.settings_interactive_rects.get(f"row:{idx}")
+                if r and r.collidepoint(pos):
+                    self.settings_selected_index = idx
+                    if item_id == "audio":
+                        muted = self.audio.toggle_mute()
+                        self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
+                        if not muted:
+                            self.audio.play_sfx("ui_select")
+                    elif item_id == "reload":
+                        self.reload_configs()
+                    elif item_id == "back":
+                        self.audio.play_sfx("ui_select")
+                        self.state = self.STATE_MENU
                     return
 
     def _handle_playing_event(self, event: pygame.event.Event) -> None:
@@ -306,17 +398,22 @@ class ShadowDodgeGame:
 
         if self.state == self.STATE_MENU:
             boss_cfg = self.config.get_boss(self.selected_boss_index)
-            preview_sprite = self.sprite_loader.load_image(str(boss_cfg.get("image", "")), (88, 88))
+            preview_sprite = self.sprite_loader.load_image(str(boss_cfg.get("image", "")), (96, 96))
             self.menu_interactive_rects = self.renderer.draw_main_menu(
                 self.screen,
                 boss_index=self.selected_boss_index,
                 difficulty_key=self.selected_difficulty,
-                buttons=self.menu_buttons,
-                selected_button=self.menu_selected_btn,
+                selected_index=self.menu_selected_index,
                 mouse_pos=mouse_pos,
-                muted=self.audio.muted,
-                toast_message=self.toast_message,
                 boss_preview_sprite=preview_sprite,
+            )
+        elif self.state == self.STATE_SETTINGS:
+            self.settings_interactive_rects = self.renderer.draw_settings_menu(
+                self.screen,
+                selected_index=self.settings_selected_index,
+                muted=self.audio.muted,
+                mouse_pos=mouse_pos,
+                toast_message=self.toast_message,
             )
         elif self.state == self.STATE_PLAYING and self.battle is not None:
             self.renderer.draw_battle(
@@ -357,6 +454,8 @@ class ShadowDodgeGame:
                     break
                 if self.state == self.STATE_MENU:
                     self._handle_menu_event(event)
+                elif self.state == self.STATE_SETTINGS:
+                    self._handle_settings_event(event)
                 elif self.state == self.STATE_PLAYING:
                     self._handle_playing_event(event)
                 elif self.state == self.STATE_VICTORY:

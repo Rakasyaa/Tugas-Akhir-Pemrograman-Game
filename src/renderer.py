@@ -1,4 +1,4 @@
-"""Screen renderers for Main Menu, Battle Screen, Pause Overlay, Victory, and Game Over."""
+"""Screen renderers for Main Menu, Settings Menu, Battle Screen, Pause, Victory, and Game Over."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pygame
 
 from src.battle import BattleEngine, BattleStats
 from src.config import GameConfig
-from src.entities import DIRECTION_LABELS
+from src.entities import DIRECTIONS, DIRECTION_LABELS
 from src.ui import Button, FontBank, draw_arrow_icon, draw_panel, draw_placeholder_entity
 
 
@@ -30,79 +30,136 @@ class GameRenderer:
             return (int(val[0]), int(val[1]), int(val[2]))
         return fallback
 
-    # ------------------------------------------------------------------
-    # MENU UTAMA
-    # ------------------------------------------------------------------
-    def draw_main_menu(
-        self,
-        surface: pygame.Surface,
-        boss_index: int,
-        difficulty_key: str,
-        buttons: list[Button],
-        selected_button: int,
-        mouse_pos: tuple[int, int],
-        muted: bool,
-        toast_message: str,
-        boss_preview_sprite: pygame.Surface | None,
-    ) -> dict[str, pygame.Rect]:
+    def _draw_background_grid(self, surface: pygame.Surface) -> None:
         w, h = surface.get_size()
         surface.fill(self._c("bg_color", (18, 22, 34)))
-
-        # Decorative subtle grid
         grid_col = (25, 31, 48)
         for gx in range(0, w, 48):
             pygame.draw.line(surface, grid_col, (gx, 0), (gx, h), 1)
         for gy in range(0, h, 48):
             pygame.draw.line(surface, grid_col, (0, gy), (w, gy), 1)
 
+    # ------------------------------------------------------------------
+    # MENU UTAMA (Vertical navigation: Up/Down menu, Left/Right value)
+    # ------------------------------------------------------------------
+    def draw_main_menu(
+        self,
+        surface: pygame.Surface,
+        boss_index: int,
+        difficulty_key: str,
+        selected_index: int,
+        mouse_pos: tuple[int, int],
+        boss_preview_sprite: pygame.Surface | None,
+    ) -> dict[str, pygame.Rect]:
+        w, h = surface.get_size()
+        self._draw_background_grid(surface)
+
         # Header
         title_surf = self.fonts.title.render("SHADOW DODGE", True, self._c("accent", (95, 185, 255)))
-        surface.blit(title_surf, title_surf.get_rect(center=(w // 2, 58)))
+        surface.blit(title_surf, title_surf.get_rect(center=(w // 2, 72)))
 
         sub_surf = self.fonts.body.render(
-            "Turn-Based Boss Battle  |  Hindari Serangan & Balas Dengan Kombo!",
+            "Turn-Based Boss Battle",
             True,
             self._c("text_secondary", (155, 168, 200)),
         )
-        surface.blit(sub_surf, sub_surf.get_rect(center=(w // 2, 98)))
+        surface.blit(sub_surf, sub_surf.get_rect(center=(w // 2, 114)))
+
+        boss_cfg = self.config.get_boss(boss_index)
+        diff_cfg = self.config.get_difficulty(difficulty_key)
+        diff_col = tuple(diff_cfg.get("color", [95, 185, 255]))
+
+        # Left Column: Vertical Menu Items
+        menu_items: list[dict[str, Any]] = [
+            {"id": "start", "label": "MULAI GAME", "value": None, "accent": self._c("success", (80, 220, 140))},
+            {"id": "boss", "label": "PILIH BOS", "value": str(boss_cfg.get("name", "Bos")), "accent": self._c("accent", (95, 185, 255))},
+            {"id": "difficulty", "label": "KESULITAN", "value": str(diff_cfg.get("label", difficulty_key)), "accent": diff_col},
+            {"id": "settings", "label": "PENGATURAN", "value": None, "accent": self._c("warning", (255, 190, 65))},
+            {"id": "quit", "label": "KELUAR", "value": None, "accent": self._c("danger", (245, 78, 92)), "danger": True},
+        ]
 
         interactive_rects: dict[str, pygame.Rect] = {}
+        menu_x = 64
+        menu_y = 166
+        row_w = 450
+        row_h = 66
+        row_gap = 16
 
-        # Left Card: Boss Selection
-        boss_card = pygame.Rect(54, 130, 440, 290)
+        for idx, item in enumerate(menu_items):
+            row_rect = pygame.Rect(menu_x, menu_y + idx * (row_h + row_gap), row_w, row_h)
+            interactive_rects[f"row:{idx}"] = row_rect
+            is_sel = idx == selected_index
+            is_hov = row_rect.collidepoint(mouse_pos)
+            active = is_sel or is_hov
+
+            is_danger = bool(item.get("danger", False))
+            accent = item["accent"]
+            if is_danger:
+                bg = (130, 38, 52) if active else (56, 28, 38)
+                border = accent if active else (112, 54, 66)
+            else:
+                bg = (46, 58, 90) if active else (30, 37, 56)
+                border = accent if active else (64, 78, 114)
+
+            draw_panel(surface, row_rect, bg, border, radius=12, border_width=3 if is_sel else 1)
+
+            # Selection indicator bar on left
+            if is_sel:
+                bar = pygame.Rect(row_rect.left + 8, row_rect.top + 12, 6, row_rect.height - 24)
+                pygame.draw.rect(surface, accent, bar, border_radius=3)
+
+            label_x = row_rect.left + 28
+            label_col = (255, 255, 255) if active else (218, 226, 244)
+
+            if item["value"] is None:
+                lbl = self.fonts.subheading.render(item["label"], True, label_col)
+                surface.blit(lbl, lbl.get_rect(midleft=(label_x, row_rect.centery)))
+            else:
+                lbl = self.fonts.body_bold.render(item["label"], True, label_col)
+                surface.blit(lbl, lbl.get_rect(midleft=(label_x, row_rect.centery)))
+
+                # Inline < value > selector on right side of the row
+                left_arrow_rect = pygame.Rect(row_rect.right - 224, row_rect.centery - 18, 32, 36)
+                right_arrow_rect = pygame.Rect(row_rect.right - 44, row_rect.centery - 18, 32, 36)
+                interactive_rects[f"prev:{item['id']}"] = left_arrow_rect
+                interactive_rects[f"next:{item['id']}"] = right_arrow_rect
+
+                for a_rect, direction in ((left_arrow_rect, "LEFT"), (right_arrow_rect, "RIGHT")):
+                    a_hov = a_rect.collidepoint(mouse_pos)
+                    a_bg = (64, 80, 120) if a_hov else (38, 47, 74)
+                    draw_panel(
+                        surface,
+                        a_rect,
+                        a_bg,
+                        accent if (is_sel or a_hov) else (76, 90, 126),
+                        radius=7,
+                        border_width=1,
+                    )
+                    draw_arrow_icon(surface, direction, a_rect.center, 14, (240, 245, 255))
+
+                val_center_x = (left_arrow_rect.right + right_arrow_rect.left) // 2
+                val_surf = self.fonts.body_bold.render(item["value"], True, accent if is_sel else (235, 240, 252))
+                surface.blit(val_surf, val_surf.get_rect(center=(val_center_x, row_rect.centery)))
+
+        # Right Column: Dynamic Preview Card (Boss + Selected Difficulty)
+        preview_card = pygame.Rect(548, 166, 412, 394)
         draw_panel(
             surface,
-            boss_card,
+            preview_card,
             self._c("panel_color", (28, 34, 52)),
             self._c("panel_border", (68, 82, 120)),
+            radius=14,
         )
-        boss_cfg = self.config.get_boss(boss_index)
-        boss_hdr = self.fonts.subheading.render(
-            f"PILIH BOS ({boss_index + 1}/{len(self.config.bosses)})",
+
+        boss_tag = self.fonts.small_bold.render(
+            f"BOS {boss_index + 1} / {len(self.config.bosses)}",
             True,
-            self._c("text_primary", (240, 244, 255)),
+            self._c("text_secondary", (155, 168, 200)),
         )
-        surface.blit(boss_hdr, (boss_card.left + 20, boss_card.top + 16))
+        surface.blit(boss_tag, boss_tag.get_rect(center=(preview_card.centerx, preview_card.top + 24)))
 
-        prev_boss_rect = pygame.Rect(boss_card.left + 20, boss_card.top + 96, 42, 48)
-        next_boss_rect = pygame.Rect(boss_card.right - 62, boss_card.top + 96, 42, 48)
-        interactive_rects["boss_prev"] = prev_boss_rect
-        interactive_rects["boss_next"] = next_boss_rect
-
-        for r, direction in ((prev_boss_rect, "LEFT"), (next_boss_rect, "RIGHT")):
-            hovered = r.collidepoint(mouse_pos)
-            draw_panel(
-                surface,
-                r,
-                (52, 66, 98) if hovered else (38, 46, 70),
-                self._c("accent", (95, 185, 255)) if hovered else (76, 92, 134),
-                radius=8,
-            )
-            draw_arrow_icon(surface, direction, r.center, 18, (240, 245, 255))
-
-        # Boss placeholder/sprite preview
-        preview_rect = pygame.Rect(0, 0, 88, 88)
-        preview_rect.center = (boss_card.centerx, boss_card.top + 114)
+        preview_rect = pygame.Rect(0, 0, 96, 96)
+        preview_rect.center = (preview_card.centerx, preview_card.top + 92)
         if boss_preview_sprite is not None:
             scaled = pygame.transform.smoothscale(boss_preview_sprite, preview_rect.size)
             surface.blit(scaled, preview_rect.topleft)
@@ -113,133 +170,181 @@ class GameRenderer:
         bname = self.fonts.subheading.render(
             str(boss_cfg.get("name", "Bos")), True, self._c("text_primary", (240, 244, 255))
         )
-        surface.blit(bname, bname.get_rect(center=(boss_card.centerx, boss_card.top + 182)))
+        surface.blit(bname, bname.get_rect(center=(preview_card.centerx, preview_card.top + 162)))
 
         bdesc = self.fonts.small.render(
             str(boss_cfg.get("description", "")), True, self._c("text_secondary", (155, 168, 200))
         )
-        surface.blit(bdesc, bdesc.get_rect(center=(boss_card.centerx, boss_card.top + 208)))
+        surface.blit(bdesc, bdesc.get_rect(center=(preview_card.centerx, preview_card.top + 188)))
 
         hp_turns = int(boss_cfg.get("hp_turns", 3))
         atk_spd = float(boss_cfg.get("attack_speed", 1.0))
         bstats = self.fonts.small_bold.render(
-            f"Darah: {hp_turns} Turn Mati   |   Kecepatan: {atk_spd:.2f}x",
+            f"Darah: {hp_turns} Turn   |   Kecepatan: {atk_spd:.2f}x",
             True,
             self._c("warning", (255, 190, 65)),
         )
-        surface.blit(bstats, bstats.get_rect(center=(boss_card.centerx, boss_card.top + 244)))
+        surface.blit(bstats, bstats.get_rect(center=(preview_card.centerx, preview_card.top + 216)))
 
-        hint_b = self.fonts.tiny.render(
-            "Ubah bos & darah di data/bosses.json  |  Ganti: A / D atau Klik Panah",
-            True,
-            (115, 128, 162),
-        )
-        surface.blit(hint_b, hint_b.get_rect(center=(boss_card.centerx, boss_card.bottom - 18)))
-
-        # Right Card: Difficulty Selection & Action Buttons
-        right_card = pygame.Rect(522, 130, 448, 290)
-        draw_panel(
+        # Divider
+        div_y = preview_card.top + 244
+        pygame.draw.line(
             surface,
-            right_card,
-            self._c("panel_color", (28, 34, 52)),
-            self._c("panel_border", (68, 82, 120)),
+            (58, 70, 102),
+            (preview_card.left + 24, div_y),
+            (preview_card.right - 24, div_y),
+            1,
         )
-        diff_hdr = self.fonts.subheading.render(
-            "TINGKAT KESULITAN", True, self._c("text_primary", (240, 244, 255))
+
+        # Difficulty summary inside preview card
+        dtitle = self.fonts.body_bold.render(
+            f"KESULITAN: {str(diff_cfg.get('label', difficulty_key)).upper()}",
+            True,
+            diff_col,
         )
-        surface.blit(diff_hdr, (right_card.left + 20, right_card.top + 16))
+        surface.blit(dtitle, dtitle.get_rect(center=(preview_card.centerx, div_y + 24)))
 
-        diff_keys = self.config.difficulty_keys
-        pill_gap = 12
-        pill_w = (right_card.width - 40 - pill_gap * (len(diff_keys) - 1)) // max(1, len(diff_keys))
-        for idx, dkey in enumerate(diff_keys):
-            ddata = self.config.get_difficulty(dkey)
-            pill = pygame.Rect(
-                right_card.left + 20 + idx * (pill_w + pill_gap),
-                right_card.top + 58,
-                pill_w,
-                50,
-            )
-            interactive_rects[f"diff:{dkey}"] = pill
-            is_sel = dkey == difficulty_key
-            dcol = tuple(ddata.get("color", [95, 185, 255]))
-            draw_panel(
-                surface,
-                pill,
-                (48, 60, 88) if is_sel else (34, 41, 62),
-                dcol if is_sel else (68, 82, 120),
-                radius=10,
-                border_width=3 if is_sel else 1,
-            )
-            lbl = self.fonts.body_bold.render(
-                str(ddata.get("label", dkey)),
-                True,
-                dcol if is_sel else self._c("text_secondary", (155, 168, 200)),
-            )
-            surface.blit(lbl, lbl.get_rect(center=pill.center))
-
-        cur_diff = self.config.get_difficulty(difficulty_key)
-        ddesc = self.fonts.small.render(
-            str(cur_diff.get("description", "")), True, self._c("text_secondary", (155, 168, 200))
-        )
-        surface.blit(ddesc, (right_card.left + 20, right_card.top + 124))
-
-        atk_cnt = int(cur_diff.get("enemy_attack_count", 5))
-        cmb_len = int(cur_diff.get("player_combo_length", 5))
-        spd_m = float(cur_diff.get("attack_speed_multiplier", 1.0))
+        atk_cnt = int(diff_cfg.get("enemy_attack_count", 5))
+        cmb_len = int(diff_cfg.get("player_combo_length", 5))
+        spd_m = float(diff_cfg.get("attack_speed_multiplier", 1.0))
         hp_base = int(self.config.settings["player"].get("max_hp", 5))
-        hp_tot = max(1, hp_base + int(cur_diff.get("player_hp_bonus", 0)))
+        hp_tot = max(1, hp_base + int(diff_cfg.get("player_hp_bonus", 0)))
+        self_dmg = int(diff_cfg.get("combo_wrong_self_damage", 0))
 
-        details = [
-            f"Serangan Bos / Turn : {atk_cnt}x",
-            f"Kombinasi Serangan  : {cmb_len} tombol (Panah + Spasi)",
-            f"Pengali Kecepatan   : {spd_m:.2f}x   |   HP Pemain: {hp_tot}",
+        diff_lines = [
+            f"Serangan Bos / Turn: {atk_cnt}x   |   Kombo: {cmb_len} tombol",
+            f"Pengali Kecepatan: {spd_m:.2f}x   |   HP Pemain: {hp_tot}",
         ]
-        for i, line in enumerate(details):
-            s = self.fonts.small_bold.render(line, True, self._c("text_primary", (240, 244, 255)))
-            surface.blit(s, (right_card.left + 20, right_card.top + 154 + i * 26))
+        for i, text in enumerate(diff_lines):
+            s = self.fonts.small.render(text, True, self._c("text_primary", (240, 244, 255)))
+            surface.blit(s, s.get_rect(center=(preview_card.centerx, div_y + 56 + i * 24)))
 
-        audio_txt = "AUDIO: MATI (Tekan M)" if muted else "AUDIO: AKTIF (Tekan M)"
-        audio_s = self.fonts.tiny.render(audio_txt, True, (135, 165, 205))
-        surface.blit(audio_s, (right_card.left + 20, right_card.bottom - 24))
-
-        # Action Buttons row
-        for idx, btn in enumerate(buttons):
-            btn.draw(
-                surface,
-                self.fonts,
-                selected=(idx == selected_button),
-                hovered=btn.is_hovered(mouse_pos),
+        if self_dmg > 0:
+            warn_s = self.fonts.small_bold.render(
+                f"Salah Kombo: Ulang & Kena -{self_dmg} HP!",
+                True,
+                self._c("danger", (245, 78, 92)),
             )
+        else:
+            warn_s = self.fonts.small.render(
+                "Salah Kombo: Kembali ke awal kombo",
+                True,
+                self._c("text_secondary", (155, 168, 200)),
+            )
+        surface.blit(warn_s, warn_s.get_rect(center=(preview_card.centerx, div_y + 114)))
 
-        # Controls info bar at bottom
-        ctrl_rect = pygame.Rect(54, h - 98, w - 108, 66)
+        return interactive_rects
+
+    # ------------------------------------------------------------------
+    # MENU PENGATURAN (Audio Aktif/Mati, Reload JSON, Kembali)
+    # ------------------------------------------------------------------
+    def draw_settings_menu(
+        self,
+        surface: pygame.Surface,
+        selected_index: int,
+        muted: bool,
+        mouse_pos: tuple[int, int],
+        toast_message: str,
+    ) -> dict[str, pygame.Rect]:
+        w, h = surface.get_size()
+        self._draw_background_grid(surface)
+
+        card = pygame.Rect(0, 0, 580, 410)
+        card.center = (w // 2, h // 2)
         draw_panel(
             surface,
-            ctrl_rect,
-            (22, 27, 42),
-            (54, 66, 98),
-            radius=10,
-            border_width=1,
+            card,
+            self._c("panel_color", (28, 34, 52)),
+            self._c("accent", (95, 185, 255)),
+            radius=16,
+            border_width=2,
         )
-        c1 = self.fonts.small_bold.render(
-            "KONTROL PERMAINAN:  [Panah Atas/Bawah/Kiri/Kanan] Menghindar dari Tengah (Idle)   |   [Panah + SPASI] Kombinasi Serangan",
-            True,
-            self._c("text_primary", (240, 244, 255)),
-        )
-        c2 = self.fonts.small.render(
-            "KUSTOMISASI JSON: Edit data/bosses.json, data/difficulties.json, data/settings.json, data/audio.json lalu tekan [F5] untuk reload.",
-            True,
-            self._c("text_secondary", (155, 168, 200)),
-        )
-        surface.blit(c1, c1.get_rect(center=(w // 2, ctrl_rect.top + 22)))
-        surface.blit(c2, c2.get_rect(center=(w // 2, ctrl_rect.top + 46)))
+
+        hdr = self.fonts.heading.render("PENGATURAN", True, self._c("text_primary", (240, 244, 255)))
+        surface.blit(hdr, hdr.get_rect(center=(card.centerx, card.top + 46)))
+
+        items: list[dict[str, Any]] = [
+            {
+                "id": "audio",
+                "label": "VOLUME AUDIO",
+                "value": "MATI" if muted else "AKTIF",
+                "accent": self._c("danger", (245, 78, 92)) if muted else self._c("success", (80, 220, 140)),
+                "selector": True,
+            },
+            {
+                "id": "reload",
+                "label": "RELOAD JSON",
+                "value": "MUAT ULANG",
+                "accent": self._c("accent", (95, 185, 255)),
+                "selector": False,
+            },
+            {
+                "id": "back",
+                "label": "KEMBALI",
+                "value": None,
+                "accent": self._c("warning", (255, 190, 65)),
+                "selector": False,
+            },
+        ]
+
+        interactive_rects: dict[str, pygame.Rect] = {}
+        row_w = card.width - 72
+        row_h = 66
+        row_gap = 18
+        start_y = card.top + 98
+
+        for idx, item in enumerate(items):
+            row_rect = pygame.Rect(card.left + 36, start_y + idx * (row_h + row_gap), row_w, row_h)
+            interactive_rects[f"row:{idx}"] = row_rect
+            is_sel = idx == selected_index
+            is_hov = row_rect.collidepoint(mouse_pos)
+            active = is_sel or is_hov
+            accent = item["accent"]
+
+            bg = (46, 58, 90) if active else (32, 39, 60)
+            border = accent if active else (68, 82, 120)
+            draw_panel(surface, row_rect, bg, border, radius=12, border_width=3 if is_sel else 1)
+
+            if is_sel:
+                bar = pygame.Rect(row_rect.left + 8, row_rect.top + 12, 6, row_rect.height - 24)
+                pygame.draw.rect(surface, accent, bar, border_radius=3)
+
+            lbl_col = (255, 255, 255) if active else (218, 226, 244)
+            lbl = self.fonts.subheading.render(item["label"], True, lbl_col)
+            surface.blit(lbl, lbl.get_rect(midleft=(row_rect.left + 28, row_rect.centery)))
+
+            if item["selector"]:
+                left_r = pygame.Rect(row_rect.right - 200, row_rect.centery - 18, 32, 36)
+                right_r = pygame.Rect(row_rect.right - 44, row_rect.centery - 18, 32, 36)
+                interactive_rects[f"prev:{item['id']}"] = left_r
+                interactive_rects[f"next:{item['id']}"] = right_r
+
+                for a_rect, direction in ((left_r, "LEFT"), (right_r, "RIGHT")):
+                    a_hov = a_rect.collidepoint(mouse_pos)
+                    draw_panel(
+                        surface,
+                        a_rect,
+                        (64, 80, 120) if a_hov else (38, 47, 74),
+                        accent if (is_sel or a_hov) else (76, 90, 126),
+                        radius=7,
+                        border_width=1,
+                    )
+                    draw_arrow_icon(surface, direction, a_rect.center, 14, (240, 245, 255))
+
+                vcx = (left_r.right + right_r.left) // 2
+                vsurf = self.fonts.body_bold.render(str(item["value"]), True, accent)
+                surface.blit(vsurf, vsurf.get_rect(center=(vcx, row_rect.centery)))
+            elif item["value"]:
+                pill = pygame.Rect(row_rect.right - 160, row_rect.centery - 18, 142, 36)
+                draw_panel(surface, pill, (38, 52, 82), accent, radius=8, border_width=1)
+                vsurf = self.fonts.small_bold.render(str(item["value"]), True, accent)
+                surface.blit(vsurf, vsurf.get_rect(center=pill.center))
 
         if toast_message:
             toast_surf = self.fonts.small_bold.render(
                 toast_message, True, self._c("success", (80, 220, 140))
             )
-            surface.blit(toast_surf, toast_surf.get_rect(center=(w // 2, h - 18)))
+            surface.blit(toast_surf, toast_surf.get_rect(center=(card.centerx, card.bottom - 26)))
 
         return interactive_rects
 
@@ -277,14 +382,14 @@ class GameRenderer:
         pygame.draw.line(surface, line_col, (arena_rect.left + 40, cy), (arena_rect.right - 40, cy), 2)
         pygame.draw.line(surface, line_col, (cx, arena_rect.top + 26), (cx, arena_rect.bottom - 26), 2)
 
-        # Draw 5 arena position pads (IDLE, UP, DOWN, LEFT, RIGHT)
+        # Draw only the 4 directional arena pads (UP, DOWN, LEFT, RIGHT) — no IDLE pad
         danger_zones = engine.get_danger_zones()
         is_striking = engine.phase == BattleEngine.PHASE_ENEMY_STRIKE
         is_telegraph = engine.phase == BattleEngine.PHASE_ENEMY_TELEGRAPH
 
-        for slot_name, (px, py) in engine.player.positions.items():
-            pad_w, pad_h = (112, 74) if slot_name != "IDLE" else (106, 62)
-            pad_rect = pygame.Rect(0, 0, pad_w, pad_h)
+        for slot_name in DIRECTIONS:
+            px, py = engine.player.positions[slot_name]
+            pad_rect = pygame.Rect(0, 0, 112, 74)
             pad_rect.center = (int(px) + sx, int(py) + sy)
 
             in_danger = slot_name in danger_zones
@@ -360,7 +465,7 @@ class GameRenderer:
         # Top HUD (Boss HP Turns + Turn Counter + Phase status)
         self._draw_top_hud(surface, engine)
 
-        # Bottom HUD (Player HP or Combo Bar)
+        # Bottom HUD (Player HP + Combo Bar during Attack Turn)
         self._draw_bottom_hud(surface, engine)
 
         # Banner overlays for phase transitions
@@ -397,11 +502,7 @@ class GameRenderer:
             pygame.draw.line(surface, beam_col, (bx, by), (tx, ty), 26)
             pygame.draw.line(surface, (255, 225, 225), (bx, by), (tx, ty), 10)
             pygame.draw.circle(surface, beam_col, (tx, ty), 46, 5)
-            if engine.center_is_danger:
-                ix, iy = engine.player.positions["IDLE"]
-                pygame.draw.circle(surface, beam_col, (int(ix) + sx, int(iy) + sy), 42, 4)
         else:
-            # Telegraph warning arrow & countdown ring
             progress = 1.0 - max(0.0, engine.phase_timer / max(0.01, engine.phase_duration))
             warn_col = self._c("warning", (255, 190, 65))
             pygame.draw.line(surface, warn_col, (bx, by), (tx, ty), 4)
@@ -410,11 +511,9 @@ class GameRenderer:
             mid_y = int(by + (ty - by) * 0.56)
             draw_arrow_icon(surface, direction, (mid_x, mid_y), 34, warn_col)
 
-            # Shrinking telegraph timing ring around target pad
             ring_r = int(58 - 22 * progress)
             pygame.draw.circle(surface, warn_col, (tx, ty), max(16, ring_r), 3)
 
-            # Warning badge above boss
             badge_text = f"ABA-ABA! SERANGAN: {DIRECTION_LABELS[direction]}"
             badge_surf = self.fonts.body_bold.render(badge_text, True, (25, 20, 10))
             badge_rect = badge_surf.get_rect(center=(bx, by - engine.boss.size[1] // 2 - 28))
@@ -433,7 +532,6 @@ class GameRenderer:
             radius=12,
         )
 
-        # Boss Name & Difficulty badge
         boss_title = self.fonts.subheading.render(
             engine.boss.name, True, self._c("text_primary", (240, 244, 255))
         )
@@ -446,7 +544,7 @@ class GameRenderer:
         )
         surface.blit(meta, (top_bar.left + 18, top_bar.top + 40))
 
-        # Segmented Boss HP Bar (measured in turns!)
+        # Segmented Boss HP Bar
         seg_count = engine.boss.max_hp_turns
         bar_w = 340
         bar_h = 22
@@ -469,7 +567,6 @@ class GameRenderer:
             pygame.draw.rect(surface, col, seg_rect, border_radius=5)
             pygame.draw.rect(surface, (110, 120, 155), seg_rect, width=1, border_radius=5)
 
-        # Right status: Attack counter or Phase name
         if engine.phase in (
             BattleEngine.PHASE_ENEMY_BANNER,
             BattleEngine.PHASE_ENEMY_TELEGRAPH,
@@ -483,10 +580,7 @@ class GameRenderer:
             status_col = self._c("success", (80, 220, 140))
 
         st_surf = self.fonts.body_bold.render(status_txt, True, status_col)
-        surface.blit(st_surf, st_surf.get_rect(midright=(top_bar.right - 18, top_bar.centery - 8)))
-
-        esc_surf = self.fonts.tiny.render("ESC: Jeda  |  M: Mute", True, (130, 145, 180))
-        surface.blit(esc_surf, esc_surf.get_rect(midright=(top_bar.right - 18, top_bar.centery + 14)))
+        surface.blit(st_surf, st_surf.get_rect(midright=(top_bar.right - 18, top_bar.centery)))
 
     def _draw_bottom_hud(self, surface: pygame.Surface, engine: BattleEngine) -> None:
         w, h = surface.get_size()
@@ -523,23 +617,17 @@ class GameRenderer:
         )
         surface.blit(pos_txt, (bot_bar.left + 18, bot_bar.bottom - 22))
 
-        # Right / Center side: Combo Panel during Player Attack Turn, else Dodge Hint
+        # Right side: Combo Panel during Player Attack Turn, or clean status badge during Defense
         if engine.phase == BattleEngine.PHASE_PLAYER_COMBO:
             self._draw_combo_panel(surface, engine, bot_bar)
         else:
-            hint_title = self.fonts.body_bold.render(
-                "GUNAKAN TOMBOL PANAH UNTUK MENGHINDAR!",
-                True,
-                self._c("accent", (95, 185, 255)),
-            )
-            hint_sub = self.fonts.small.render(
-                "Jangan diam di TENGAH atau zona MERAH saat bos menyerang. Arah berlawanan = PERFECT DODGE!",
-                True,
-                self._c("text_secondary", (155, 168, 200)),
-            )
             area_cx = bot_bar.left + 280 + (bot_bar.width - 280) // 2
-            surface.blit(hint_title, hint_title.get_rect(center=(area_cx, bot_bar.top + 34)))
-            surface.blit(hint_sub, hint_sub.get_rect(center=(area_cx, bot_bar.top + 64)))
+            status_label = self.fonts.subheading.render(
+                "HINDARI SERANGAN BOS!",
+                True,
+                self._c("warning", (255, 190, 65)),
+            )
+            surface.blit(status_label, status_label.get_rect(center=(area_cx, bot_bar.centery)))
 
     def _draw_combo_panel(
         self, surface: pygame.Surface, engine: BattleEngine, bot_bar: pygame.Rect
@@ -549,7 +637,6 @@ class GameRenderer:
         panel_left = bot_bar.left + 250
         panel_w = bot_bar.right - panel_left - 20
 
-        # Timer bar on top of combo keys
         ratio = max(0.0, min(1.0, engine.combo_timer / max(0.01, engine.combo_max_time)))
         tbar_bg = pygame.Rect(panel_left, bot_bar.top + 12, panel_w, 12)
         pygame.draw.rect(surface, (42, 48, 70), tbar_bg, border_radius=6)
@@ -561,7 +648,6 @@ class GameRenderer:
         tbar_fill = pygame.Rect(tbar_bg.left, tbar_bg.top, int(tbar_bg.width * ratio), tbar_bg.height)
         pygame.draw.rect(surface, fill_col, tbar_fill, border_radius=6)
 
-        # Keycap boxes
         gap = 10
         key_w = min(68, (panel_w - gap * max(0, n - 1)) // max(1, n))
         key_h = 52
@@ -698,7 +784,6 @@ class GameRenderer:
         surface.blit(t_surf, t_surf.get_rect(center=(card.centerx, card.top + 56)))
         surface.blit(s_surf, s_surf.get_rect(center=(card.centerx, card.top + 104)))
 
-        # Stats box
         stat_rect = pygame.Rect(card.left + 44, card.top + 136, card.width - 88, 198)
         draw_panel(surface, stat_rect, (22, 27, 42), (62, 74, 108), radius=10, border_width=1)
 

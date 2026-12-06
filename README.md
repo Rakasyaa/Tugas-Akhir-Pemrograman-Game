@@ -13,20 +13,20 @@ python main.py
 
 ## Kontrol Permainan
 
-- **Menu Utama**
-  - Klik tombol / pakai **Panah Kiri/Kanan** + **Enter/Spasi**
-  - **A / D** (atau klik panah) untuk ganti Bos
-  - **1 / 2 / 3** (atau klik) untuk pilih tingkat kesulitan (`Easy`, `Medium`, `Hard`)
-  - **F5** untuk muat ulang file JSON secara langsung
-  - **M** untuk mute / unmute audio
+- **Menu Utama & Pengaturan**
+  - **Panah Atas / Bawah**: Pilih menu (`Mulai Game`, `Pilih Bos`, `Kesulitan`, `Pengaturan`, `Keluar`)
+  - **Panah Kiri / Kanan**: Ubah isi pilihan (ganti Bos, Kesulitan, atau Volume Audio Aktif/Mati)
+  - **Enter / Spasi / Klik**: Konfirmasi pilihan
+  - **Reload JSON** & pengaturan **Volume Audio** tersedia di dalam menu **Pengaturan**
 - **Fase Bertahan (Giliran Bos)**
-  - Karakter berada di posisi **Tengah (Idle)**
-  - Tekan **Panah Atas / Bawah / Kiri / Kanan** untuk menghindar ke sisi layar yang aman setelah melihat **aba-aba** bos
+  - Karakter mulai di tengah, lalu saat memilih arah (**Panah Atas / Bawah / Kiri / Kanan**) karakter akan **tetap diam di lokasi terakhir**
   - Menghindar ke arah berlawanan dari serangan bos menghasilkan **PERFECT DODGE!**
 - **Fase Menyerang (Giliran Pemain)**
-  - Tekan urutan kombinasi tombol acak (`Atas`, `Bawah`, `Kiri`, `Kanan`, `Spasi` — boleh ada tombol ganda/berulang) sebelum waktu habis untuk mengurangi **1 Turn HP** bos
+  - Tekan urutan kombinasi tombol acak (`Atas`, `Bawah`, `Kiri`, `Kanan`, `Spasi` — boleh berulang) sebelum waktu habis untuk mengurangi **1 Turn HP** bos
+  - Jika salah tombol di pertengahan kombo, kombo **kembali ke awal**
+  - Pada mode **Hard**, salah kombo juga menyebabkan pemain **kena serang sendiri (-1 HP)**
 - **Lainnya**
-  - **ESC**: Buka / tutup menu jeda
+  - **ESC**: Buka / tutup menu jeda (atau kembali dari Pengaturan)
 
 ## Pengaturan Berbasis JSON
 

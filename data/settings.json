@@ -14,16 +14,15 @@
     "hit_color": [255, 85, 85],
     "image": "",
     "move_speed": 18.0,
-    "tap_hold_duration": 0.28,
     "dodge_offset_x": 270,
     "dodge_offset_y": 195,
-    "idle_offset_y": 105
+    "start_offset_y": 105
   },
   "combat": {
     "dodge_rule": "avoid",
     "center_is_danger": true,
     "combo_wrong_penalty_seconds": 0.45,
-    "combo_reset_on_wrong": false,
+    "combo_reset_on_wrong": true,
     "turn_banner_duration": 1.15,
     "attack_result_duration": 1.0,
     "combo_keys": ["UP", "DOWN", "LEFT", "RIGHT", "SPACE"]
