@@ -27,7 +27,7 @@
       85,
       85
     ],
-    "image": "",
+    "image": "assets/images/hero.png",
     "move_speed": 18.0,
     "dodge_offset_x": 270,
     "dodge_offset_y": 195,

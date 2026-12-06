@@ -9,11 +9,26 @@
       "telegraph_duration": 0.85,
       "attack_duration": 0.35,
       "cooldown_duration": 0.45,
-      "size": [112, 112],
-      "color": [90, 215, 130],
-      "telegraph_color": [255, 200, 70],
-      "attack_color": [245, 75, 95],
-      "image": "",
+      "size": [
+        112,
+        112
+      ],
+      "color": [
+        90,
+        215,
+        130
+      ],
+      "telegraph_color": [
+        255,
+        200,
+        70
+      ],
+      "attack_color": [
+        245,
+        75,
+        95
+      ],
+      "image": "assets/images/slime_king.png",
       "bgm": ""
     },
     {
@@ -25,11 +40,26 @@
       "telegraph_duration": 0.72,
       "attack_duration": 0.38,
       "cooldown_duration": 0.38,
-      "size": [126, 126],
-      "color": [150, 165, 195],
-      "telegraph_color": [255, 170, 55],
-      "attack_color": [255, 80, 60],
-      "image": "",
+      "size": [
+        126,
+        126
+      ],
+      "color": [
+        150,
+        165,
+        195
+      ],
+      "telegraph_color": [
+        255,
+        170,
+        55
+      ],
+      "attack_color": [
+        255,
+        80,
+        60
+      ],
+      "image": "assets/images/iron_golem.png",
       "bgm": ""
     },
     {
@@ -41,11 +71,26 @@
       "telegraph_duration": 0.62,
       "attack_duration": 0.32,
       "cooldown_duration": 0.30,
-      "size": [120, 132],
-      "color": [155, 90, 235],
-      "telegraph_color": [255, 120, 200],
-      "attack_color": [255, 45, 105],
-      "image": "",
+      "size": [
+        120,
+        132
+      ],
+      "color": [
+        155,
+        90,
+        235
+      ],
+      "telegraph_color": [
+        255,
+        120,
+        200
+      ],
+      "attack_color": [
+        255,
+        45,
+        105
+      ],
+      "image": "assets/images/shadow_lord.png",
       "bgm": ""
     }
   ]

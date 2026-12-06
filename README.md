@@ -7,7 +7,7 @@ Game turn-based sederhana menggunakan **Pygame** dengan mekanisme **menghindar (
 Pastikan Python 3 dan `pygame` sudah terpasang:
 
 ```bash
-pip install -r requirements.txt
+pip install pygame
 python main.py
 ```
 
