@@ -22,7 +22,8 @@ class ShadowDodgeGame:
     # Ordered Main Menu items (Up/Down selects row, Left/Right changes value)
     MAIN_MENU_ITEMS = ("start", "boss", "difficulty", "settings", "quit")
     # Ordered Settings Menu items
-    SETTINGS_MENU_ITEMS = ("audio", "reload", "back")
+    SETTINGS_MENU_ITEMS = ("audio", "bgm_volume", "sfx_volume", "reload", "back")
+    VOLUME_STEP = 0.1
 
     def __init__(self) -> None:
         pygame.init()
@@ -142,6 +143,8 @@ class ShadowDodgeGame:
             self._show_toast(f"Gagal reload JSON: {exc}", duration=3.5)
 
     def start_battle(self) -> None:
+        self.audio.stop_sfx("victory")
+        self.audio.stop_sfx("gameover")
         arena_center = (self.width / 2.0, (self.height - 20) / 2.0)
         self.battle = BattleEngine(
             config=self.config,
@@ -155,6 +158,8 @@ class ShadowDodgeGame:
         self.state = self.STATE_PLAYING
 
     def return_to_menu(self) -> None:
+        self.audio.stop_sfx("victory")
+        self.audio.stop_sfx("gameover")
         self.battle = None
         self.paused = False
         self.state = self.STATE_MENU
@@ -259,6 +264,16 @@ class ShadowDodgeGame:
                         self._execute_action(item_id)
                     return
 
+    def _change_bgm_volume(self, delta: float) -> None:
+        val = self.audio.adjust_bgm_volume(delta)
+        self._show_toast(f"Volume BGM: {int(round(val * 100))}%", duration=1.5)
+        self.audio.play_sfx("ui_move")
+
+    def _change_sfx_volume(self, delta: float) -> None:
+        val = self.audio.adjust_sfx_volume(delta)
+        self._show_toast(f"Volume SFX: {int(round(val * 100))}%", duration=1.5)
+        self.audio.play_sfx("ui_move")
+
     def _handle_settings_event(self, event: pygame.event.Event) -> None:
         current_item = self.SETTINGS_MENU_ITEMS[self.settings_selected_index]
 
@@ -272,18 +287,36 @@ class ShadowDodgeGame:
             elif event.key == pygame.K_DOWN:
                 self.settings_selected_index = (self.settings_selected_index + 1) % len(self.SETTINGS_MENU_ITEMS)
                 self.audio.play_sfx("ui_move")
-            elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+            elif event.key == pygame.K_LEFT:
                 if current_item == "audio":
                     muted = self.audio.toggle_mute()
                     self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
                     if not muted:
                         self.audio.play_sfx("ui_move")
+                elif current_item == "bgm_volume":
+                    self._change_bgm_volume(-self.VOLUME_STEP)
+                elif current_item == "sfx_volume":
+                    self._change_sfx_volume(-self.VOLUME_STEP)
+            elif event.key == pygame.K_RIGHT:
+                if current_item == "audio":
+                    muted = self.audio.toggle_mute()
+                    self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
+                    if not muted:
+                        self.audio.play_sfx("ui_move")
+                elif current_item == "bgm_volume":
+                    self._change_bgm_volume(self.VOLUME_STEP)
+                elif current_item == "sfx_volume":
+                    self._change_sfx_volume(self.VOLUME_STEP)
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 if current_item == "audio":
                     muted = self.audio.toggle_mute()
                     self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
                     if not muted:
                         self.audio.play_sfx("ui_select")
+                elif current_item == "bgm_volume":
+                    self._change_bgm_volume(self.VOLUME_STEP)
+                elif current_item == "sfx_volume":
+                    self._change_sfx_volume(self.VOLUME_STEP)
                 elif current_item == "reload":
                     self.reload_configs()
                 elif current_item == "back":
@@ -299,13 +332,48 @@ class ShadowDodgeGame:
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             pos = event.pos
-            if self.settings_interactive_rects.get("prev:audio", pygame.Rect(0, 0, 0, 0)).collidepoint(pos) or \
-               self.settings_interactive_rects.get("next:audio", pygame.Rect(0, 0, 0, 0)).collidepoint(pos):
-                self.settings_selected_index = 0
+            empty = pygame.Rect(0, 0, 0, 0)
+            if self.settings_interactive_rects.get("prev:audio", empty).collidepoint(pos) or \
+               self.settings_interactive_rects.get("next:audio", empty).collidepoint(pos):
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("audio")
                 muted = self.audio.toggle_mute()
                 self._show_toast("Audio dimatikan." if muted else "Audio diaktifkan.")
                 if not muted:
                     self.audio.play_sfx("ui_move")
+                return
+
+            if self.settings_interactive_rects.get("prev:bgm_volume", empty).collidepoint(pos):
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("bgm_volume")
+                self._change_bgm_volume(-self.VOLUME_STEP)
+                return
+            if self.settings_interactive_rects.get("next:bgm_volume", empty).collidepoint(pos):
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("bgm_volume")
+                self._change_bgm_volume(self.VOLUME_STEP)
+                return
+            bgm_bar = self.settings_interactive_rects.get("bar:bgm_volume", empty)
+            if bgm_bar.collidepoint(pos) and bgm_bar.width > 0:
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("bgm_volume")
+                ratio = round(((pos[0] - bgm_bar.left) / bgm_bar.width) * 10) / 10.0
+                val = self.audio.set_bgm_volume(ratio)
+                self._show_toast(f"Volume BGM: {int(round(val * 100))}%", duration=1.5)
+                self.audio.play_sfx("ui_move")
+                return
+
+            if self.settings_interactive_rects.get("prev:sfx_volume", empty).collidepoint(pos):
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("sfx_volume")
+                self._change_sfx_volume(-self.VOLUME_STEP)
+                return
+            if self.settings_interactive_rects.get("next:sfx_volume", empty).collidepoint(pos):
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("sfx_volume")
+                self._change_sfx_volume(self.VOLUME_STEP)
+                return
+            sfx_bar = self.settings_interactive_rects.get("bar:sfx_volume", empty)
+            if sfx_bar.collidepoint(pos) and sfx_bar.width > 0:
+                self.settings_selected_index = self.SETTINGS_MENU_ITEMS.index("sfx_volume")
+                ratio = round(((pos[0] - sfx_bar.left) / sfx_bar.width) * 10) / 10.0
+                val = self.audio.set_sfx_volume(ratio)
+                self._show_toast(f"Volume SFX: {int(round(val * 100))}%", duration=1.5)
+                self.audio.play_sfx("ui_move")
                 return
 
             for idx, item_id in enumerate(self.SETTINGS_MENU_ITEMS):
@@ -412,6 +480,8 @@ class ShadowDodgeGame:
                 self.screen,
                 selected_index=self.settings_selected_index,
                 muted=self.audio.muted,
+                bgm_volume=self.audio.bgm_volume,
+                sfx_volume=self.audio.sfx_volume,
                 mouse_pos=mouse_pos,
                 toast_message=self.toast_message,
             )

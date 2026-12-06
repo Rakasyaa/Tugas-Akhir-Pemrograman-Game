@@ -42,6 +42,13 @@ class GameConfig:
         if not self.difficulties:
             raise ValueError("data/difficulties.json harus memiliki minimal 1 tingkat kesulitan.")
 
+    def save_settings(self) -> None:
+        """Persist current settings back to data/settings.json."""
+        path = self.data_dir / "settings.json"
+        with path.open("w", encoding="utf-8") as fh:
+            json.dump(self.settings, fh, indent=2)
+            fh.write("\n")
+
     @property
     def difficulty_keys(self) -> list[str]:
         return list(self.difficulties.keys())

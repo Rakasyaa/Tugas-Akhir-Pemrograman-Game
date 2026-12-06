@@ -1,24 +1,24 @@
 {
   "bgm": {
-    "menu": "",
-    "battle": "",
-    "victory": "",
-    "gameover": ""
+    "menu": "assets/audio/bgm/Menu.mp3",
+    "battle": "assets/audio/bgm/battle.mp3"
   },
   "sfx": {
-    "ui_move": "",
-    "ui_select": "",
-    "player_move": "",
-    "telegraph": "",
-    "boss_attack": "",
-    "dodge_success": "",
-    "perfect_dodge": "",
-    "player_hit": "",
-    "combo_key_ok": "",
-    "combo_key_wrong": "",
-    "combo_complete": "",
-    "boss_hit": "",
-    "boss_defeated": "",
-    "player_defeated": ""
+    "ui_move": "assets/audio/sfx/ui_move.wav",
+    "ui_select": "assets/audio/sfx/ui_select.wav",
+    "player_move": "assets/audio/sfx/player_move.wav",
+    "telegraph": "assets/audio/sfx/telegraph.wav",
+    "boss_attack": "assets/audio/sfx/boss_attack.wav",
+    "dodge_success": "assets/audio/sfx/dodge_success.wav",
+    "perfect_dodge": "assets/audio/sfx/perfect_dodge.wav",
+    "player_hit": "assets/audio/sfx/player_hit.wav",
+    "combo_key_ok": "assets/audio/sfx/combo_key_ok.wav",
+    "combo_key_wrong": "assets/audio/sfx/combo_key_wrong.wav",
+    "combo_complete": "assets/audio/sfx/combo_complete.wav",
+    "boss_hit": "assets/audio/sfx/boss_hit.wav",
+    "boss_defeated": "assets/audio/sfx/boss_defeated.wav",
+    "player_defeated": "assets/audio/sfx/player_defeated.wav",
+    "victory": "assets/audio/sfx/Victory.mp3",
+    "gameover": "assets/audio/sfx/GameOver.mp3"
   }
 }

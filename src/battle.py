@@ -332,14 +332,15 @@ class BattleEngine:
 
     def _finish_battle(self, victory: bool) -> None:
         self.sync_stats()
+        self.audio.stop_bgm()
         if victory:
             self.phase = self.PHASE_VICTORY
             self.audio.play_sfx("boss_defeated")
-            self.audio.play_bgm("victory")
+            self.audio.play_sfx("victory")
         else:
             self.phase = self.PHASE_GAMEOVER
             self.audio.play_sfx("player_defeated")
-            self.audio.play_bgm("gameover")
+            self.audio.play_sfx("gameover")
 
     def sync_stats(self) -> None:
         self.stats.turns_played = self.turn_number

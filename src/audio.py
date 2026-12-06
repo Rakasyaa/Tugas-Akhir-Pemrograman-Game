@@ -34,6 +34,7 @@ class AudioManager:
     def reload_audio(self) -> None:
         """Reload SFX cache and apply volume settings from config."""
         audio_settings = self.config.settings.get("audio", {})
+        self.muted = bool(audio_settings.get("muted", False))
         self.bgm_volume = max(0.0, min(1.0, float(audio_settings.get("bgm_volume", 0.5))))
         self.sfx_volume = max(0.0, min(1.0, float(audio_settings.get("sfx_volume", 0.7))))
         self._sfx_cache.clear()
@@ -54,6 +55,16 @@ class AudioManager:
 
         self._apply_volumes()
 
+    def _sync_audio_config(self) -> None:
+        audio_cfg = self.config.settings.setdefault("audio", {})
+        audio_cfg["bgm_volume"] = round(self.bgm_volume, 2)
+        audio_cfg["sfx_volume"] = round(self.sfx_volume, 2)
+        audio_cfg["muted"] = self.muted
+        try:
+            self.config.save_settings()
+        except OSError:
+            pass
+
     def _apply_volumes(self) -> None:
         if not self.enabled:
             return
@@ -61,10 +72,29 @@ class AudioManager:
         for sound in self._sfx_cache.values():
             sound.set_volume(0.0 if self.muted else self.sfx_volume)
 
+    def set_bgm_volume(self, value: float) -> float:
+        self.bgm_volume = round(max(0.0, min(1.0, float(value))), 2)
+        self._apply_volumes()
+        self._sync_audio_config()
+        return self.bgm_volume
+
+    def set_sfx_volume(self, value: float) -> float:
+        self.sfx_volume = round(max(0.0, min(1.0, float(value))), 2)
+        self._apply_volumes()
+        self._sync_audio_config()
+        return self.sfx_volume
+
+    def adjust_bgm_volume(self, delta: float) -> float:
+        return self.set_bgm_volume(self.bgm_volume + delta)
+
+    def adjust_sfx_volume(self, delta: float) -> float:
+        return self.set_sfx_volume(self.sfx_volume + delta)
+
     def toggle_mute(self) -> bool:
         """Toggle mute state and return the new muted status."""
         self.muted = not self.muted
         self._apply_volumes()
+        self._sync_audio_config()
         return self.muted
 
     def play_sfx(self, name: str) -> None:
@@ -74,6 +104,14 @@ class AudioManager:
         sound = self._sfx_cache.get(name)
         if sound is not None:
             sound.play()
+
+    def stop_sfx(self, name: str) -> None:
+        """Stop a specific currently playing SFX if loaded."""
+        if not self.enabled:
+            return
+        sound = self._sfx_cache.get(name)
+        if sound is not None:
+            sound.stop()
 
     def play_bgm(self, track_key: str, override_path: str = "", loop: int = -1) -> None:
         """Play background music from override_path or data/audio.json[bgm][track_key]."""

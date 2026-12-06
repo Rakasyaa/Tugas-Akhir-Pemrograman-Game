@@ -236,20 +236,22 @@ class GameRenderer:
         return interactive_rects
 
     # ------------------------------------------------------------------
-    # MENU PENGATURAN (Audio Aktif/Mati, Reload JSON, Kembali)
+    # MENU PENGATURAN (Status Audio, Volume BGM, Volume SFX, Reload JSON, Kembali)
     # ------------------------------------------------------------------
     def draw_settings_menu(
         self,
         surface: pygame.Surface,
         selected_index: int,
         muted: bool,
+        bgm_volume: float,
+        sfx_volume: float,
         mouse_pos: tuple[int, int],
         toast_message: str,
     ) -> dict[str, pygame.Rect]:
         w, h = surface.get_size()
         self._draw_background_grid(surface)
 
-        card = pygame.Rect(0, 0, 580, 410)
+        card = pygame.Rect(0, 0, 640, 512)
         card.center = (w // 2, h // 2)
         draw_panel(
             surface,
@@ -261,40 +263,58 @@ class GameRenderer:
         )
 
         hdr = self.fonts.heading.render("PENGATURAN", True, self._c("text_primary", (240, 244, 255)))
-        surface.blit(hdr, hdr.get_rect(center=(card.centerx, card.top + 46)))
+        surface.blit(hdr, hdr.get_rect(center=(card.centerx, card.top + 44)))
+
+        accent_blue = self._c("accent", (95, 185, 255))
+        accent_green = self._c("success", (80, 220, 140))
+        accent_red = self._c("danger", (245, 78, 92))
+        accent_warn = self._c("warning", (255, 190, 65))
 
         items: list[dict[str, Any]] = [
             {
                 "id": "audio",
-                "label": "VOLUME AUDIO",
+                "label": "STATUS AUDIO",
+                "kind": "toggle",
                 "value": "MATI" if muted else "AKTIF",
-                "accent": self._c("danger", (245, 78, 92)) if muted else self._c("success", (80, 220, 140)),
-                "selector": True,
+                "accent": accent_red if muted else accent_green,
+            },
+            {
+                "id": "bgm_volume",
+                "label": "VOLUME BGM",
+                "kind": "slider",
+                "ratio": bgm_volume,
+                "accent": (110, 125, 155) if muted else accent_blue,
+            },
+            {
+                "id": "sfx_volume",
+                "label": "VOLUME SFX",
+                "kind": "slider",
+                "ratio": sfx_volume,
+                "accent": (110, 125, 155) if muted else accent_green,
             },
             {
                 "id": "reload",
                 "label": "RELOAD JSON",
+                "kind": "action",
                 "value": "MUAT ULANG",
-                "accent": self._c("accent", (95, 185, 255)),
-                "selector": False,
+                "accent": accent_blue,
             },
             {
                 "id": "back",
                 "label": "KEMBALI",
-                "value": None,
-                "accent": self._c("warning", (255, 190, 65)),
-                "selector": False,
+                "kind": "plain",
+                "accent": accent_warn,
             },
         ]
 
         interactive_rects: dict[str, pygame.Rect] = {}
-        row_w = card.width - 72
-        row_h = 66
-        row_gap = 18
-        start_y = card.top + 98
+        row_w = card.width - 68
+        row_h = 62
+        row_gap = 14
+        start_y = card.top + 84
 
         for idx, item in enumerate(items):
-            row_rect = pygame.Rect(card.left + 36, start_y + idx * (row_h + row_gap), row_w, row_h)
+            row_rect = pygame.Rect(card.left + 34, start_y + idx * (row_h + row_gap), row_w, row_h)
             interactive_rects[f"row:{idx}"] = row_rect
             is_sel = idx == selected_index
             is_hov = row_rect.collidepoint(mouse_pos)
@@ -313,9 +333,10 @@ class GameRenderer:
             lbl = self.fonts.subheading.render(item["label"], True, lbl_col)
             surface.blit(lbl, lbl.get_rect(midleft=(row_rect.left + 28, row_rect.centery)))
 
-            if item["selector"]:
-                left_r = pygame.Rect(row_rect.right - 200, row_rect.centery - 18, 32, 36)
-                right_r = pygame.Rect(row_rect.right - 44, row_rect.centery - 18, 32, 36)
+            kind = item["kind"]
+            if kind == "toggle":
+                left_r = pygame.Rect(row_rect.right - 220, row_rect.centery - 17, 32, 34)
+                right_r = pygame.Rect(row_rect.right - 46, row_rect.centery - 17, 32, 34)
                 interactive_rects[f"prev:{item['id']}"] = left_r
                 interactive_rects[f"next:{item['id']}"] = right_r
 
@@ -334,8 +355,48 @@ class GameRenderer:
                 vcx = (left_r.right + right_r.left) // 2
                 vsurf = self.fonts.body_bold.render(str(item["value"]), True, accent)
                 surface.blit(vsurf, vsurf.get_rect(center=(vcx, row_rect.centery)))
-            elif item["value"]:
-                pill = pygame.Rect(row_rect.right - 160, row_rect.centery - 18, 142, 36)
+
+            elif kind == "slider":
+                ratio = max(0.0, min(1.0, float(item["ratio"])))
+                pct = int(round(ratio * 100))
+
+                left_r = pygame.Rect(row_rect.right - 294, row_rect.centery - 17, 32, 34)
+                right_r = pygame.Rect(row_rect.right - 98, row_rect.centery - 17, 32, 34)
+                bar_r = pygame.Rect(left_r.right + 10, row_rect.centery - 8, right_r.left - left_r.right - 20, 16)
+
+                interactive_rects[f"prev:{item['id']}"] = left_r
+                interactive_rects[f"next:{item['id']}"] = right_r
+                interactive_rects[f"bar:{item['id']}"] = bar_r
+
+                for a_rect, direction in ((left_r, "LEFT"), (right_r, "RIGHT")):
+                    a_hov = a_rect.collidepoint(mouse_pos)
+                    draw_panel(
+                        surface,
+                        a_rect,
+                        (64, 80, 120) if a_hov else (38, 47, 74),
+                        accent if (is_sel or a_hov) else (76, 90, 126),
+                        radius=7,
+                        border_width=1,
+                    )
+                    draw_arrow_icon(surface, direction, a_rect.center, 14, (240, 245, 255))
+
+                # Volume bar track + fill
+                pygame.draw.rect(surface, (22, 27, 42), bar_r, border_radius=8)
+                fill_w = int(bar_r.width * ratio)
+                if fill_w > 0:
+                    fill_r = pygame.Rect(bar_r.left, bar_r.top, fill_w, bar_r.height)
+                    pygame.draw.rect(surface, accent, fill_r, border_radius=8)
+                pygame.draw.rect(surface, (86, 102, 140), bar_r, width=1, border_radius=8)
+
+                pct_surf = self.fonts.body_bold.render(
+                    f"{pct}%",
+                    True,
+                    (150, 162, 190) if muted else self._c("text_primary", (240, 244, 255)),
+                )
+                surface.blit(pct_surf, pct_surf.get_rect(midright=(row_rect.right - 16, row_rect.centery)))
+
+            elif kind == "action":
+                pill = pygame.Rect(row_rect.right - 160, row_rect.centery - 17, 142, 34)
                 draw_panel(surface, pill, (38, 52, 82), accent, radius=8, border_width=1)
                 vsurf = self.fonts.small_bold.render(str(item["value"]), True, accent)
                 surface.blit(vsurf, vsurf.get_rect(center=pill.center))
@@ -344,7 +405,7 @@ class GameRenderer:
             toast_surf = self.fonts.small_bold.render(
                 toast_message, True, self._c("success", (80, 220, 140))
             )
-            surface.blit(toast_surf, toast_surf.get_rect(center=(card.centerx, card.bottom - 26)))
+            surface.blit(toast_surf, toast_surf.get_rect(center=(card.centerx, card.bottom - 24)))
 
         return interactive_rects
 
