@@ -4,7 +4,7 @@
     "width": 1024,
     "height": 680,
     "fps": 60,
-    "fullscreen": false
+    "fullscreen": true
   },
   "player": {
     "name": "Pahlawan",
@@ -28,7 +28,7 @@
       85,
       85
     ],
-    "image": "assets/images/faza.png",
+    "image": "assets/images/hero.png",
     "move_speed": 18.0,
     "dodge_offset_x": 270,
     "dodge_offset_y": 195,
