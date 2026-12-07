@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
+import sys
+
 import pygame
 
 from src.assets import SpriteLoader
@@ -26,6 +29,12 @@ class ShadowDodgeGame:
     VOLUME_STEP = 0.1
 
     def __init__(self) -> None:
+        if sys.platform == "win32":
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+
         pygame.init()
         self.config = GameConfig()
         win_cfg = self.config.settings["window"]
@@ -34,6 +43,9 @@ class ShadowDodgeGame:
         self.fps = int(win_cfg.get("fps", 60))
         self.fullscreen = bool(win_cfg.get("fullscreen", False))
 
+        # Fixed logical canvas scaled cleanly to any window/fullscreen resolution
+        self.canvas = pygame.Surface((self.width, self.height))
+        self._viewport = pygame.Rect(0, 0, self.width, self.height)
         self.screen = self._apply_display_mode()
         pygame.display.set_caption(str(win_cfg.get("title", "Shadow Dodge")))
         self.clock = pygame.time.Clock()
@@ -117,13 +129,43 @@ class ShadowDodgeGame:
         ]
 
     def _apply_display_mode(self) -> pygame.Surface:
-        flags = (pygame.FULLSCREEN | pygame.SCALED) if self.fullscreen else 0
-        try:
-            self.screen = pygame.display.set_mode((self.width, self.height), flags)
-        except pygame.error:
-            fallback_flags = pygame.FULLSCREEN if self.fullscreen else 0
-            self.screen = pygame.display.set_mode((self.width, self.height), fallback_flags)
+        if self.fullscreen:
+            try:
+                self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            except pygame.error:
+                self.screen = pygame.display.set_mode((self.width, self.height), pygame.FULLSCREEN)
+        else:
+            self.screen = pygame.display.set_mode((self.width, self.height), pygame.RESIZABLE)
+        self._update_viewport()
         return self.screen
+
+    def _update_viewport(self) -> None:
+        win_w, win_h = self.screen.get_size()
+        if win_w <= 0 or win_h <= 0:
+            self._viewport = pygame.Rect(0, 0, self.width, self.height)
+            return
+        scale = min(win_w / self.width, win_h / self.height)
+        scaled_w = max(1, int(round(self.width * scale)))
+        scaled_h = max(1, int(round(self.height * scale)))
+        offset_x = (win_w - scaled_w) // 2
+        offset_y = (win_h - scaled_h) // 2
+        self._viewport = pygame.Rect(offset_x, offset_y, scaled_w, scaled_h)
+
+    def _screen_to_canvas(self, pos: tuple[int, int]) -> tuple[int, int]:
+        vp = self._viewport
+        if vp.width <= 0 or vp.height <= 0:
+            return pos
+        cx = int((pos[0] - vp.left) * self.width / vp.width)
+        cy = int((pos[1] - vp.top) * self.height / vp.height)
+        return (cx, cy)
+
+    def _remap_event(self, event: pygame.event.Event) -> pygame.event.Event:
+        if event.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            data = dict(event.dict)
+            if "pos" in data:
+                data["pos"] = self._screen_to_canvas(data["pos"])
+            return pygame.event.Event(event.type, data)
+        return event
 
     def toggle_fullscreen(self) -> bool:
         self.fullscreen = not self.fullscreen
@@ -502,13 +544,14 @@ class ShadowDodgeGame:
                 self.state = self.STATE_GAMEOVER
 
     def render(self) -> None:
-        mouse_pos = pygame.mouse.get_pos()
+        self._update_viewport()
+        mouse_pos = self._screen_to_canvas(pygame.mouse.get_pos())
 
         if self.state == self.STATE_MENU:
             boss_cfg = self.config.get_boss(self.selected_boss_index)
             preview_sprite = self.sprite_loader.load_image(str(boss_cfg.get("image", "")), (96, 96))
             self.menu_interactive_rects = self.renderer.draw_main_menu(
-                self.screen,
+                self.canvas,
                 boss_index=self.selected_boss_index,
                 difficulty_key=self.selected_difficulty,
                 selected_index=self.menu_selected_index,
@@ -517,7 +560,7 @@ class ShadowDodgeGame:
             )
         elif self.state == self.STATE_SETTINGS:
             self.settings_interactive_rects = self.renderer.draw_settings_menu(
-                self.screen,
+                self.canvas,
                 selected_index=self.settings_selected_index,
                 muted=self.audio.muted,
                 bgm_volume=self.audio.bgm_volume,
@@ -528,7 +571,7 @@ class ShadowDodgeGame:
             )
         elif self.state == self.STATE_PLAYING and self.battle is not None:
             self.renderer.draw_battle(
-                self.screen,
+                self.canvas,
                 engine=self.battle,
                 paused=self.paused,
                 pause_buttons=self.pause_buttons,
@@ -537,7 +580,7 @@ class ShadowDodgeGame:
             )
         elif self.state == self.STATE_VICTORY:
             self.renderer.draw_end_screen(
-                self.screen,
+                self.canvas,
                 victory=True,
                 stats=self.last_stats,
                 buttons=self.victory_buttons,
@@ -546,7 +589,7 @@ class ShadowDodgeGame:
             )
         elif self.state == self.STATE_GAMEOVER:
             self.renderer.draw_end_screen(
-                self.screen,
+                self.canvas,
                 victory=False,
                 stats=self.last_stats,
                 buttons=self.gameover_buttons,
@@ -554,21 +597,35 @@ class ShadowDodgeGame:
                 mouse_pos=mouse_pos,
             )
 
+        if self.screen.get_size() == (self.width, self.height):
+            self.screen.blit(self.canvas, (0, 0))
+        else:
+            bg_col = tuple(self.config.settings.get("theme", {}).get("bg_color", [18, 22, 34]))
+            self.screen.fill(bg_col)
+            scaled = pygame.transform.smoothscale(self.canvas, self._viewport.size)
+            self.screen.blit(scaled, self._viewport.topleft)
+
         pygame.display.flip()
 
     def run(self) -> None:
         while self.running:
             dt = min(0.05, self.clock.tick(self.fps) / 1000.0)
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
+            for raw_event in pygame.event.get():
+                if raw_event.type == pygame.QUIT:
                     self.running = False
                     break
-                if event.type == pygame.KEYDOWN and (
-                    event.key == pygame.K_F11
-                    or (event.key == pygame.K_RETURN and (event.mod & pygame.KMOD_ALT))
+                if raw_event.type == pygame.VIDEORESIZE and not self.fullscreen:
+                    self.screen = pygame.display.set_mode((raw_event.w, raw_event.h), pygame.RESIZABLE)
+                    self._update_viewport()
+                    continue
+                if raw_event.type == pygame.KEYDOWN and (
+                    raw_event.key == pygame.K_F11
+                    or (raw_event.key == pygame.K_RETURN and (raw_event.mod & pygame.KMOD_ALT))
                 ):
                     self.toggle_fullscreen()
                     continue
+
+                event = self._remap_event(raw_event)
                 if self.state == self.STATE_MENU:
                     self._handle_menu_event(event)
                 elif self.state == self.STATE_SETTINGS:
